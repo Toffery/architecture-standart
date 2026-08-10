@@ -1,0 +1,64 @@
+@startuml container_diagram_c4
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+
+LAYOUT_WITH_LEGEND()
+
+Person(new_client, "Новый клиент", "Потенциальный клиент банка")
+Person(client, "Действующий клиент", "Идентифицированный клиент, использующий интернет-банк")
+Person(manager_call_center, "Менеджер call-центра", "Обрабатывает заявки от новых клиентов")
+Person(manager_deposit, "Сотрудник депозитного бэк-офиса", "Обрабатывает заявки, рассчитывает персональные ставки и подтверждает условия депозита в АБС")
+Person(manager_credit, "Сотрудник кредитного бэк-офиса", "Оценивает кредитный риск банка, а так же рассчитывает ежедневные базовые ставки")
+Person(manager_department, "Сотрудник отделения", "Идентифицирует новых клиентов и оформляет открытие депозита в АБС")
+
+System(site, "Сайт банка", "Показывает депозитные предложения и принимает заявки новых клиентов")
+System(call_center, "Система call-центра", "Показывает менеджерам заявки новых клиентов и помогает совершать звонки")
+System_Ext(sms_gateway, "СМС-шлюз", "Принимает от систем банка запросы на отправку СМС-кодов и уведомлений и передаёт их телеком-оператору")
+System_Ext(telekom, "Система телеком-оператора", "Отправляет клиентам смс-уведомления и смс-коды потверждения")
+
+System_Boundary(internet_bank, "Интернет-банк") {
+    Container(internet_bank_monolith, "Веб-приложение интернет-банка", "ASP.NET MVC 4.5, .NET Framework 4.5", "Показывает клиенту депозиты и ставки, принимает параметры заявки и СМС-код")
+    ContainerDb(internet_bank_db, "База данных интернет-банка", "MS SQL", "Хранит данные существующего интернет-банка")
+}
+
+System_Boundary(deposit_mvp, "Система онлайн-открытия депозитов (MVP)") {
+    Container(deposit_service, "Сервис депозитов", "Java, Spring Boot", "Отдаёт ставки, принимает заявки, проверяет СМС-код и управляет процессом открытия депозита")
+    Container(deposit_ui, "Интерфейс управления ставками", "React", "Позволяет бэк-офису вести общие и персональные ставки с разграничением прав")
+    ContainerDb(deposit_db, "База депозитного сервиса", "MS SQL", "Хранит заявки, ставки, статусы обработки и данные для защиты от повторной обработки")
+    ContainerQueue(kafka, "Kafka", "Apache Kafka", "Передаёт заявки в АБС и возвращает события об их обработке")
+}
+
+System_Boundary(abs, "АБС") {
+    Container(abs_desktop, "Desktop-клиент АБС", "Delphi", "Интерфейс сотрудников отделений и бэк-офиса")
+    Container(abs_logic, "Бизнес-логика АБС", "PL/SQL", "Проверяет условия, открывает депозит и меняет состояние заявки")
+    ContainerDb(abs_db, "База данных АБС", "Oracle", "Хранит счета, договоры, депозиты и банковские операции")
+    Container(abs_adapter, "Интеграционный адаптер АБС", "Java, Spring Boot", "Получает заявки из Kafka, передаёт их в АБС и публикует результаты обработки")
+}
+
+Rel(client, internet_bank_monolith, "Смотрит условия, подаёт заявку и вводит СМС-код", "HTTPS")
+Rel(new_client, site, "Смотрит депозиты и оставляет заявку", "HTTPS")
+Rel(call_center, new_client, "Совершает исходящий звонок")
+Rel(manager_call_center, call_center, "Смотрит заявку и звонит клиенту")
+Rel(site, deposit_service, "Запрашивает ставки и передаёт заявку", "HTTPS/JSON")
+Rel(deposit_service, call_center, "Передаёт заявку нового клиента", "HTTPS/JSON")
+Rel(deposit_service, sms_gateway, "Просит отправить код или уведомление", "HTTPS")
+Rel(deposit_service, kafka, "Публикует подтверждённую заявку", "Kafka protocol")
+Rel(deposit_service, deposit_db, "Хранит заявки, ставки и статусы", "SQL")
+Rel(kafka, deposit_service, "Доставляет результаты обработки", "Kafka protocol")
+Rel(kafka, abs_adapter, "Доставляет заявку на обработку", "Kafka protocol")
+Rel(abs_adapter, abs_logic, "Передаёт заявку и команды на обработку")
+Rel(abs_adapter, kafka, "Публикует статус ставки и открытия депозита", "Kafka protocol")
+Rel(abs_logic, abs_db, "Читает и изменяет банковские данные", "PL/SQL")
+Rel(abs_desktop, abs_logic, "Выполняет операции в АБС")
+Rel(deposit_ui, deposit_service, "Просматривает и изменяет ставки", "HTTPS/JSON")
+Rel(telekom, client, "Доставляет СМС")
+Rel(sms_gateway, telekom, "Передаёт сообщение на отправку")
+Rel(internet_bank_monolith, internet_bank_db, "Читает и сохраняет данные", "SQL")
+Rel(internet_bank_monolith, deposit_service, "Запрашивает ставки, передаёт заявку и СМС-код", "HTTPS/JSON")
+Rel(internet_bank_monolith, abs_db, "Существующий прямой доступ для платежей и текущих счетов; не используется для депозитов", "SQL")
+Rel(manager_credit, deposit_ui, "Ведёт общие ставки")
+Rel(manager_credit, abs_desktop, "Проверяет кредитный риск")
+Rel(manager_deposit, deposit_ui, "Ведёт персональные ставки")
+Rel(manager_deposit, abs_desktop, "Проверяет условия и подтверждает открытие")
+Rel(manager_department, abs_desktop, "Идентифицирует клиента и оформляет депозит")
+
+@enduml
