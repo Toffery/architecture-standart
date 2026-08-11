@@ -1,0 +1,46 @@
+@startuml c4_component_rates
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Component.puml
+
+LAYOUT_WITH_LEGEND()
+
+Person(manager_credit, "Сотрудник кредитного бэк-офиса", "Ведёт общие депозитные ставки")
+Person(manager_deposit, "Сотрудник депозитного бэк-офиса", "Работает с персональными ставками")
+Person(call_center_operator, "Оператор call-центра банка", "Консультирует клиентов по актуальным ставкам")
+Person_Ext(partner_operator, "Оператор партнёрского call-центра", "Консультирует клиентов по ставкам из полученного файла")
+
+Container(backoffice_ui, "Интерфейс управления ставками", "React", "Позволяет сотрудникам банка просматривать и изменять ставки в пределах своей роли")
+System(call_center, "Система call-центра банка", "Запрашивает актуальные ставки и показывает их оператору")
+System_Ext(partner_call_center, "Система партнёрского call-центра", "Забирает файл, загружает ставки и показывает их оператору партнёра")
+System(sftp, "SFTP-хранилище банка", "Хранит подготовленные файлы со ставками для партнёра")
+ContainerDb(rates_db, "База депозитного сервиса", "MS SQL", "Хранит ставки, версии выгрузок и результаты передачи файлов")
+
+Container_Boundary(deposit_service, "Сервис депозитов") {
+    Component(rates_management, "Управление ставками", "Spring Boot Component", "Проверяет права и сохраняет изменения общих и персональных ставок")
+    Component(rates_api, "API актуальных ставок", "REST API", "Возвращает общие действующие депозитные ставки внутренним системам банка")
+    Component(rates_repository, "Репозиторий ставок", "Spring Data", "Читает и сохраняет ставки и сведения о выгрузках")
+    Component(export_scheduler, "Запуск экспорта", "Spring Scheduler", "Запускает выгрузку после обновления ставок и повторяет неуспешные попытки")
+    Component(file_generator, "Генератор файла", "Java Component", "Формирует полный CSV-файл с общими ставками, версией, датой и контрольной суммой")
+    Component(sftp_publisher, "Отправка файла", "SFTP Client", "Размещает готовый файл в SFTP-хранилище")
+    Component(export_monitor, "Контроль выгрузок", "Java Component", "Записывает результат передачи и отмечает устаревшие или неуспешные выгрузки")
+}
+
+Rel(manager_credit, backoffice_ui, "Вводит и обновляет общие ставки")
+Rel(manager_deposit, backoffice_ui, "Вводит и обновляет персональные ставки")
+Rel(backoffice_ui, rates_management, "Передаёт изменения ставок", "HTTPS/JSON")
+Rel(call_center_operator, call_center, "Смотрит ставки во время звонка")
+Rel(call_center, rates_api, "Запрашивает актуальные ставки", "HTTPS/JSON")
+Rel(partner_call_center, sftp, "Забирает последнюю версию файла", "SFTP")
+Rel(partner_operator, partner_call_center, "Смотрит загруженные ставки во время звонка")
+Rel(rates_api, rates_repository, "Читает действующие ставки")
+Rel(rates_management, rates_repository, "Сохраняет новую версию ставок")
+Rel(rates_repository, rates_db, "Читает и сохраняет данные", "SQL")
+Rel(rates_management, export_scheduler, "Сообщает, что общие ставки обновились")
+Rel(export_scheduler, rates_repository, "Запрашивает актуальные ставки и данные прошлой выгрузки")
+Rel(export_scheduler, file_generator, "Запускает формирование полного файла")
+Rel(file_generator, sftp_publisher, "Передаёт готовый CSV-файл")
+Rel(sftp_publisher, sftp, "Размещает новую версию файла", "SFTP")
+Rel(sftp_publisher, export_monitor, "Передаёт результат отправки")
+Rel(export_monitor, rates_repository, "Сохраняет статус и время выгрузки")
+Rel(export_monitor, export_scheduler, "Просит повторить отправку после ошибки")
+
+@enduml

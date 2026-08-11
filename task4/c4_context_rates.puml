@@ -1,0 +1,27 @@
+@startuml c4_context_rates
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Context.puml
+
+LAYOUT_WITH_LEGEND()
+
+Person(manager_credit, "Сотрудник кредитного бэк-офиса", "Рассчитывает общие ставки и оценивает кредитный риск")
+Person(manager_deposit, "Сотрудник депозитного бэк-офиса", "Работает с персональными ставками")
+Person(call_center_operator, "Оператор call-центра банка", "Консультирует клиентов по депозитам")
+Person(client, "Клиент", "Звонит, чтобы уточнить условия открытия депозита")
+Person_Ext(partner_operator, "Оператор партнёрского call-центра", "Помогает банку обрабатывать дополнительный поток звонков")
+
+System(deposit_mvp, "Система онлайн-открытия депозитов", "Хранит актуальные общие и персональные ставки и предоставляет их другим системам")
+System(call_center, "Система call-центра банка", "Показывает операторам актуальные депозитные ставки")
+System(sftp, "SFTP-хранилище банка", "Хранит подготовленные файлы с актуальными ставками для партнёра")
+System_Ext(partner_call_center, "Система партнёрского call-центра", "Загружает файл со ставками и показывает данные операторам партнёра")
+
+Rel(manager_credit, deposit_mvp, "Ведёт общие ставки")
+Rel(manager_deposit, deposit_mvp, "Ведёт персональные ставки")
+Rel(call_center, deposit_mvp, "Получает актуальные ставки")
+Rel(call_center_operator, call_center, "Принимает звонок и смотрит ставки")
+Rel(client, call_center, "Звонит в банк")
+Rel(deposit_mvp, sftp, "Размещает новый файл со ставками")
+Rel(partner_call_center, sftp, "Забирает файл со ставками")
+Rel(partner_operator, partner_call_center, "Принимает звонок и смотрит загруженные ставки")
+Rel(client, partner_call_center, "Звонит партнёру при переводе части обращений")
+
+@enduml
